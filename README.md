@@ -1,5 +1,8 @@
 # Claude Session Warmer
 
+[![CI](https://github.com/Deses/claude-session-warmer/actions/workflows/ci.yml/badge.svg)](https://github.com/Deses/claude-session-warmer/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Deses/claude-session-warmer)](https://github.com/Deses/claude-session-warmer/releases/latest)
+
 A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) plugin that starts your Claude five-hour sessions on a daily schedule, and only pings when nothing else would start them.
 
 <img width="1200" height="1250" alt="image" src="https://github.com/user-attachments/assets/fe787971-4a7c-4245-906a-1eddd1b9239e" />
