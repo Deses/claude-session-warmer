@@ -75,12 +75,12 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
-      # Latest 1.26.x, like the bookworm image. On darwin/amd64 the plugin and
+      # The go.mod version (1.26.x, like the bookworm image). On darwin/amd64 the plugin and
       # CLIProxyAPI read each other's g and m structs, so the Go minor version must
       # match CLIProxyAPI's (1.26 for v8).
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26"
+          go-version-file: go.mod
       - name: Build Darwin assets
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -135,7 +135,7 @@ jobs:
       - uses: actions/setup-go@v7
         if: runner.os != 'Windows'
         with:
-          go-version: "1.26"
+          go-version-file: go.mod
       - name: Recover host faults with the plugin loaded
         if: runner.os != 'Windows'
         env:
@@ -158,7 +158,7 @@ jobs:
           path: dist
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26"
+          go-version-file: go.mod
           cache: false
       - name: Check assets and write checksums
         env:
