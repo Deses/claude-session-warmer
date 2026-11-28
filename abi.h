@@ -1,6 +1,6 @@
 // CLIProxyAPI native plugin C ABI, and the entry points in entry.c that wrap it.
-#ifndef CLAUDE_KEEP_ROLLING_ABI_H
-#define CLAUDE_KEEP_ROLLING_ABI_H
+#ifndef CLAUDE_SESSION_WARMER_ABI_H
+#define CLAUDE_SESSION_WARMER_ABI_H
 
 #include <stddef.h>
 #include <stdint.h>

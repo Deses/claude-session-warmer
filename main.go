@@ -45,7 +45,7 @@ func cliproxyPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t,
 		return 1
 	}
 	var requestBytes []byte
-	if request != nil && requestLen > 0 {
+	if (request != nil) && (requestLen > 0) {
 		requestBytes = C.GoBytes(unsafe.Pointer(request), C.int(requestLen))
 	}
 	raw, err := handleMethod(C.GoString(method), requestBytes)
@@ -103,7 +103,7 @@ func callHost(method string, payload any) (json.RawMessage, error) {
 	var response C.cliproxy_buffer
 	callCode := C.entry_call_host(cMethod, requestPtr, C.size_t(len(rawPayload)), &response)
 	var rawResponse []byte
-	if response.ptr != nil && response.len > 0 {
+	if (response.ptr != nil) && (response.len > 0) {
 		rawResponse = C.GoBytes(response.ptr, C.int(response.len))
 	}
 	if response.ptr != nil {
@@ -130,7 +130,7 @@ func callHost(method string, payload any) (json.RawMessage, error) {
 }
 
 func writeResponse(response *C.cliproxy_buffer, raw []byte) {
-	if response == nil || len(raw) == 0 {
+	if (response == nil) || (len(raw) == 0) {
 		return
 	}
 	ptr := C.CBytes(raw)

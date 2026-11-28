@@ -5,9 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"time"
 
-	"github.com/265866/claude-keep-rolling/internal/rolling"
+	"github.com/Deses/claude-session-warmer/internal/schedule"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
@@ -16,8 +15,8 @@ import (
 var pluginVersion = "0.0.0-dev"
 
 const (
-	pluginID   = "claude-keep-rolling"
-	repository = "https://github.com/265866/claude-keep-rolling"
+	pluginID   = "claude-session-warmer"
+	repository = "https://github.com/Deses/claude-session-warmer"
 
 	statePath  = "/v0/management/" + pluginID + "/state"
 	pingPath   = "/v0/management/" + pluginID + "/ping"
@@ -36,6 +35,7 @@ type registration struct {
 	Metadata      pluginapi.Metadata `json:"metadata"`
 	Capabilities  struct {
 		ManagementAPI bool `json:"management_api"`
+		UsagePlugin   bool `json:"usage_plugin"`
 	} `json:"capabilities"`
 }
 
@@ -77,7 +77,7 @@ func handleMethod(method string, request []byte) ([]byte, error) {
 				return nil, fmt.Errorf("decode lifecycle request: %w", err)
 			}
 		}
-		keeper.configure(rolling.ParseSettings(req.ConfigYAML))
+		keeper.configure(schedule.ParseSettings(req.ConfigYAML))
 		keeper.start()
 		return okEnvelope(pluginRegistration())
 	case pluginabi.MethodPluginQuiesce:
@@ -86,14 +86,19 @@ func handleMethod(method string, request []byte) ([]byte, error) {
 	case pluginabi.MethodPluginShutdown:
 		keeper.shutdown()
 		return okEnvelope(map[string]any{})
+	case pluginabi.MethodUsageHandle:
+		if err := handleUsage(request); err != nil {
+			return nil, err
+		}
+		return okEnvelope(map[string]any{})
 	case pluginabi.MethodManagementRegister:
 		return okEnvelope(managementRegistration{
 			Routes: []managementRoute{
-				{Method: http.MethodGet, Path: statePath, Description: "Claude accounts, settings and ping schedule."},
+				{Method: http.MethodGet, Path: statePath, Description: "Claude accounts, daily plans and window state."},
 				{Method: http.MethodPost, Path: pingPath, Description: "Ping one Claude account now."},
 			},
 			Resources: []managementResource{
-				{Path: statusPath, Menu: "Claude Keep Rolling", Description: "Keeps Claude five-hour usage windows rolling."},
+				{Path: statusPath, Menu: "Claude Session Warmer", Description: "Starts Claude five-hour sessions on a daily plan."},
 			},
 		})
 	case pluginabi.MethodManagementHandle:
@@ -111,126 +116,39 @@ func pluginRegistration() registration {
 	reg := registration{
 		SchemaVersion: pluginabi.SchemaVersion,
 		Metadata: pluginapi.Metadata{
-			Name:             "Claude Keep Rolling",
+			Name:             "Claude Session Warmer",
 			Version:          pluginVersion,
-			Author:           "265866",
+			Author:           "Deses",
 			GitHubRepository: repository,
 			ConfigFields: []pluginapi.ConfigField{
-				{Name: "model", Type: pluginapi.ConfigFieldTypeString, Description: "Model used for each ping. Defaults to " + rolling.DefaultModel + "."},
-				{Name: "prompt", Type: pluginapi.ConfigFieldTypeString, Description: "Message sent with each ping. Defaults to " + rolling.DefaultPrompt + "."},
-				{Name: "select_all", Type: pluginapi.ConfigFieldTypeBoolean, Description: "Keep every Claude account rolling, including accounts added later. Defaults to true."},
-				{Name: "accounts", Type: pluginapi.ConfigFieldTypeArray, Description: "Account IDs to keep rolling when select_all is false."},
+				{Name: "model", Type: pluginapi.ConfigFieldTypeString, Description: "Model used for each ping. Defaults to " + schedule.DefaultModel + "."},
+				{Name: "prompt", Type: pluginapi.ConfigFieldTypeString, Description: "Message sent with each ping. Defaults to " + schedule.DefaultPrompt + "."},
+				{Name: "timezone", Type: pluginapi.ConfigFieldTypeString, Description: "IANA time zone for start times, such as Europe/Madrid. Defaults to the host's."},
+				{Name: "defaults", Type: pluginapi.ConfigFieldTypeObject, Description: "Plan for every account: enabled, start (HH:MM), sessions (1-4), grace_minutes."},
+				{Name: "accounts", Type: pluginapi.ConfigFieldTypeObject, Description: "Per-account overrides of the defaults, keyed by account ID."},
 			},
 		},
 	}
 	reg.Capabilities.ManagementAPI = true
+	reg.Capabilities.UsagePlugin = true
 	return reg
 }
 
 func handleManagement(req managementRequest) managementResponse {
 	switch {
-	case req.Method == http.MethodGet && req.Path == "/v0/resource/plugins/"+pluginID+statusPath:
+	case (req.Method == http.MethodGet) && (req.Path == "/v0/resource/plugins/"+pluginID+statusPath):
 		return managementResponse{
 			StatusCode: http.StatusOK,
 			Headers:    http.Header{"Content-Type": {"text/html; charset=utf-8"}, "Cache-Control": {"no-store"}},
 			Body:       statusPage,
 		}
-	case req.Method == http.MethodGet && req.Path == statePath:
-		return jsonResponse(http.StatusOK, buildState(time.Now()))
-	case req.Method == http.MethodPost && req.Path == pingPath:
+	case (req.Method == http.MethodGet) && (req.Path == statePath):
+		return jsonResponse(http.StatusOK, buildState())
+	case (req.Method == http.MethodPost) && (req.Path == pingPath):
 		return handlePing(req)
 	default:
 		return jsonResponse(http.StatusNotFound, map[string]string{"error": "not found"})
 	}
-}
-
-type accountView struct {
-	ID         string     `json:"id"`
-	Name       string     `json:"name"`
-	Disabled   bool       `json:"disabled"`
-	Selected   bool       `json:"selected"`
-	Pinging    bool       `json:"pinging"`
-	LastPingAt *time.Time `json:"last_ping_at,omitempty"`
-	LastOK     bool       `json:"last_ok"`
-	LastStatus int        `json:"last_status,omitempty"`
-	LastError  string     `json:"last_error,omitempty"`
-	ResetAt    *time.Time `json:"reset_at,omitempty"`
-	// Mode and the weekly fields come from the last successful ping.
-	Mode              rolling.Mode `json:"mode,omitempty"`
-	WeeklyResetAt     *time.Time   `json:"weekly_reset_at,omitempty"`
-	WeeklyUtilization *float64     `json:"weekly_utilization,omitempty"`
-	NextPingAt        *time.Time   `json:"next_ping_at,omitempty"`
-}
-
-type stateView struct {
-	Version     string           `json:"version"`
-	Now         time.Time        `json:"now"`
-	Settings    rolling.Settings `json:"settings"`
-	Defaults    rolling.Settings `json:"defaults"`
-	ConfigError string           `json:"config_error,omitempty"`
-	Accounts    []accountView    `json:"accounts"`
-	ListError   string           `json:"list_error,omitempty"`
-}
-
-func buildState(now time.Time) stateView {
-	settings, configError := keeper.currentSettings()
-	defaults, _ := rolling.ParseSettings(nil)
-	view := stateView{Version: pluginVersion, Now: now.UTC(), Settings: settings, Defaults: defaults, ConfigError: configError, Accounts: []accountView{}}
-	accounts, err := listClaudeAccounts()
-	if err != nil {
-		view.ListError = err.Error()
-		return view
-	}
-	for _, account := range accounts {
-		item := accountView{
-			ID:       account.ID,
-			Name:     accountName(account),
-			Disabled: account.Disabled,
-			Selected: settings.Selected(account.ID),
-		}
-		if state, ok := keeper.snapshot(account.ID); ok {
-			item.Pinging = state.Pinging
-			item.LastPingAt = timeOrNil(state.LastPingAt)
-			item.LastOK = state.LastOK
-			item.LastStatus = state.LastStatus
-			item.LastError = state.LastError
-			item.ResetAt = timeOrNil(state.Limits.FiveHourReset)
-			item.Mode = state.Mode
-			item.WeeklyResetAt = timeOrNil(state.Limits.WeeklyReset)
-			item.WeeklyUtilization = state.Limits.WeeklyUtilization
-			item.NextPingAt = timeOrNil(state.NextPingAt)
-		}
-		view.Accounts = append(view.Accounts, item)
-	}
-	return view
-}
-
-func handlePing(req managementRequest) managementResponse {
-	var body struct {
-		ID string `json:"id"`
-	}
-	if err := json.Unmarshal(req.Body, &body); err != nil || body.ID == "" {
-		return jsonResponse(http.StatusBadRequest, map[string]string{"error": "body must be {\"id\": \"<account id>\"}"})
-	}
-	accounts, err := listClaudeAccounts()
-	if err != nil {
-		return jsonResponse(http.StatusBadGateway, map[string]string{"error": err.Error()})
-	}
-	for _, account := range accounts {
-		if account.ID != body.ID {
-			continue
-		}
-		if account.Disabled {
-			return jsonResponse(http.StatusConflict, map[string]string{"error": "account is disabled"})
-		}
-		if !keeper.claim(account.ID) {
-			return jsonResponse(http.StatusConflict, map[string]string{"error": "a ping is already running for this account"})
-		}
-		settings, _ := keeper.currentSettings()
-		keeper.ping(account, settings, true)
-		return jsonResponse(http.StatusOK, buildState(time.Now()))
-	}
-	return jsonResponse(http.StatusNotFound, map[string]string{"error": "Claude account not found"})
 }
 
 func jsonResponse(status int, v any) managementResponse {
@@ -244,12 +162,4 @@ func jsonResponse(status int, v any) managementResponse {
 		Headers:    http.Header{"Content-Type": {"application/json"}, "Cache-Control": {"no-store"}},
 		Body:       body,
 	}
-}
-
-func timeOrNil(t time.Time) *time.Time {
-	if t.IsZero() {
-		return nil
-	}
-	utc := t.UTC()
-	return &utc
 }
