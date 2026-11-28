@@ -158,7 +158,7 @@ jobs:
           path: dist
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: "1.26"
           cache: false
       - name: Check assets and write checksums
         env:
