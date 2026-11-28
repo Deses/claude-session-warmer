@@ -1,75 +1,112 @@
-# Claude Keep Rolling
+# Claude Session Warmer
 
-[![CI](https://github.com/265866/claude-keep-rolling/actions/workflows/ci.yml/badge.svg)](https://github.com/265866/claude-keep-rolling/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/265866/claude-keep-rolling)](https://github.com/265866/claude-keep-rolling/releases/latest)
+A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) plugin that starts your Claude five-hour sessions on a daily schedule, and only pings when nothing else would start them.
 
-A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) plugin that keeps Claude five-hour usage windows rolling.
+<img width="1200" height="1250" alt="image" src="https://github.com/user-attachments/assets/fe787971-4a7c-4245-906a-1eddd1b9239e" />
 
-A Claude usage window starts with the first message and resets five hours later. This plugin sends a tiny message through each selected Claude account one minute after its window resets, so a new window is always running.
+## Why
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/status-dark.png">
-  <img alt="The Claude Keep Rolling page, listing Claude accounts with their last ping, window reset, weekly usage and mode" src="docs/status-light.png">
-</picture>
+A Claude subscription's usage window starts with the first message and resets five hours later. If the window is already running when you sit down to work, it resets sooner, and you get more usable sessions out of your day.
+
+[claude-keep-rolling](https://github.com/265866/claude-keep-rolling) does this by pinging every account right after every reset, around the clock. This plugin pings less:
+
+- **You choose when the day starts and how many sessions it has.** For example, 08:00 with 4 sessions, so it doesn't ping if you are asleep.
+- **Real traffic counts.** If you're working through the proxy when a window ends, your own request opens the next one and the plugin stays quiet. It only pings when the window ended and nothing real happened within a grace period.
 
 ## How it works
 
-- Each ping goes through CLIProxyAPI's own Claude executor, pinned to one account.
-- Claude's reply reports when the window resets. The next ping is scheduled one minute after that.
-- If the reply shows only a weekly limit and no five-hour limit, as on verified Ultra accounts, scheduled pings stop. The account is pinged once, one minute after its weekly limit resets, in case the five-hour limit returns. If the reply gives no weekly reset time, it is pinged again after 24 hours.
-- If the reply shows the weekly limit is used up, the account is not pinged until one minute after the weekly reset, or for 24 hours if the reply gives no weekly reset time. Pings cannot move the weekly reset.
-- Only the weekly limit for all models counts. Model-specific weekly limits, such as Fable's, are ignored.
-- A failed ping is retried after 15 minutes, or just after CLIProxyAPI's cooldown for the account ends if that is later.
-- A ping is one short message with no tools, and the reply is capped at 1 token, so it uses almost none of the window.
-- Disabled accounts and Claude API keys are skipped.
-- Ping history is kept in memory. After CLIProxyAPI restarts, every selected account is pinged once to learn its reset time.
+For each account, every day:
+
+1. **At the start time** it pings to open the first session (unless one is already running).
+2. **When a session ends** it waits for the grace period (10 minutes by default).
+   - If a real request through the proxy opened a new session in that time, it does nothing.
+   - Otherwise it pings.
+3. **After the planned number of sessions** it stops until the next day's start time.
+
+The plan ends at start + sessions x 5h, for example 08:00 + 4 x 5h = 04:00 the next day. Each grace period that passes before a ping can push the end a little later.
+
+Real traffic comes from CLIProxyAPI's usage records, so each account is tracked on its own. Session end times come from the rate-limit headers in Claude's replies when present, and are estimated as five hours after the first request when not.
+
+## Status page
+
+The plugin adds **Claude Session Warmer** to the Management Center sidebar. From there you can:
+
+- Set the default plan for every account: on/off, first session time, number of sessions, grace period.
+- Override any of those per account, or switch an account off. Blank fields use the default.
+- See each account's current session, when it will ping next and why, its weekly usage and the result of its last ping.
+- Ping an account right away.
+- Choose the model, prompt and time zone used for pings.
+
+The page reuses the management key the Management Center remembers. If you logged in without **Remember password**, it asks for the key and keeps it for the current tab only.
 
 ## Install
 
-Requires CLIProxyAPI v8 with plugins enabled:
+Requires CLIProxyAPI v8 with plugins enabled.
 
-```yaml
-plugins:
-  enabled: true
-```
+1. Download `claude-session-warmer-v<version>.so` from the releases page.
+2. Copy it to `plugins/linux/amd64/` in the CLIProxyAPI working directory.
+3. Enable it in `config.yaml`:
 
-Open **Plugin Store** in the Management Center and install **Claude Keep Rolling**. It runs on macOS (Apple Silicon and Intel), Linux (x64 and Arm) and Windows (x64).
+   ```yaml
+   plugins:
+     enabled: true
+     configs:
+       claude-session-warmer:
+         enabled: true
+         timezone: Europe/Madrid   # blank: the host's time zone
+   ```
 
-## Use
+4. Restart CLIProxyAPI.
 
-Open **Claude Keep Rolling** in the Management Center sidebar.
-
-- **Accounts**: each account shows its weekly usage and its mode: **Rolling**, **No 5-hour limit** with the next re-check, or **Weekly limit reached** with the time pings resume. Check the accounts to keep rolling. **Select all** includes accounts you add later. Unchecking any account switches to only the accounts you have checked.
-- **Settings**: the model and prompt for each ping. The model list shows the Claude models CLIProxyAPI offers. The default is Claude Haiku 4.5.
-- **Ping now** sends a ping immediately. If it fails, the next scheduled ping still runs on time, and an account waiting for its weekly reset keeps waiting.
-
-The page reuses the management key the Management Center saved if you logged in with **Remember password**. Otherwise it asks for the key and keeps it for the current tab only.
-
-Disabling the plugin stops pings within 30 seconds. If your CLIProxyAPI config is not stored in a file, pings continue until CLIProxyAPI restarts.
+Only linux/amd64 builds are provided for now.
 
 ## Configuration
 
-The page saves its settings under the plugin's entry in `config.yaml`:
+Everything can be set from the status page. The same settings in `config.yaml`:
 
 ```yaml
-plugins:
-  configs:
-    claude-keep-rolling:
-      enabled: true
-      model: claude-haiku-4-5-20251001  # default
-      prompt: hi                         # default
-      select_all: true                   # default
-      accounts: []                       # account IDs, used when select_all is false
+claude-session-warmer:
+  enabled: true
+  model: claude-haiku-4-5-20251001   # model used for pings
+  prompt: hi                         # message sent with each ping
+  timezone: Europe/Madrid            # time zone for start times; blank: the host's
+  defaults:                          # every account, including ones added later
+    enabled: true
+    start: "09:00"                   # HH:MM, 24-hour
+    sessions: 4                      # 1 to 4
+    grace_minutes: 10                # 0 to 120
+  accounts:                          # per-account overrides, keyed by account ID
+    <account-id>:
+      start: "07:30"
+      sessions: 3
+    <other-account-id>:
+      enabled: false
 ```
 
-## Account risk
+A field missing from an account's block uses the default. Pings ask for a single output token and declare no tools.
 
-Anthropic restricts the use of Claude subscription logins through third-party tools. Using CLIProxyAPI with Claude accounts, and sending scheduled pings through them, may put those accounts at risk. Use it at your own discretion.
+## Details
 
-## Contributing
+- **No pings at night.** No session is opened after the plan's latest start: start + (sessions - 1) x 5h + sessions x grace. With 08:00, 4 sessions and 10 minutes of grace, that's 23:40. Sessions lost to a failed ping or a restart are not made up later.
+- **Restarts.** State is kept in memory only. After a restart the plugin watches for real traffic for one grace period before pinging.
+- **Weekly limit.** If an account's weekly limit is used up, it isn't pinged again until just after the weekly reset.
+- **Failed pings.** Retried after 15 minutes, or after CLIProxyAPI's cooldown for that account if that's later.
+- **Disabled accounts and API keys.** Accounts disabled in CLIProxyAPI are skipped, and so are Claude API keys. Only subscription logins are warmed.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and releasing.
+## Build
 
-## License
+Needs Go 1.26 or later and [zig](https://ziglang.org/), used as the cgo cross-compiler. From Linux or Git Bash:
 
-[MIT](LICENSE)
+```sh
+.tools/build.sh 0.1.1
+```
+
+This runs the tests and writes `dist/claude-session-warmer-v0.1.1.so` for linux/amd64.
+
+## Caveat
+
+Anthropic restricts using subscription logins through third-party tools, and automated pings may put your accounts at risk. Use at your own discretion.
+
+## Credits
+
+Built on the plugin structure of [claude-keep-rolling](https://github.com/265866/claude-keep-rolling) by 265866: the C ABI shim, the host glue and the rate-limit header parsing. MIT licensed, like the original.
