@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -188,7 +189,7 @@ jobs:
 
   release:
     needs: [version, assemble]
-    if: github.event_name == 'push' && needs.version.outputs.release == 'true'
+    if: github.event_name != 'pull_request' && needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
