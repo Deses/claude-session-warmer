@@ -24,10 +24,13 @@ if [[ "$(uname -s)" == Linux ]] && ! { command -v aarch64-linux-gnu-gcc && comma
 fi
 
 # Debian has no MinGW cross compiler for windows/arm64, so that target uses llvm-mingw.
+# Only by full path: llvm-mingw also ships x86_64-w64-mingw32-gcc, and on PATH it would
+# replace the Debian compiler for windows/amd64.
 llvm_mingw=llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64
-if [[ " $targets " == *" windows/arm64 "* ]] && ! command -v aarch64-w64-mingw32-clang >/dev/null; then
+windows_arm64_cc=aarch64-w64-mingw32-clang
+if [[ " $targets " == *" windows/arm64 "* ]] && ! command -v "$windows_arm64_cc" >/dev/null; then
 	curl -fsSL "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/$llvm_mingw.tar.xz" | tar -xJ -C /opt
-	export PATH="/opt/$llvm_mingw/bin:$PATH"
+	windows_arm64_cc=/opt/$llvm_mingw/bin/$windows_arm64_cc
 fi
 
 # go build stamps the commit into each library so a store reviewer can match it to
@@ -44,7 +47,7 @@ for target in $targets; do
 	linux/amd64) cc=gcc ext=so ;;
 	linux/arm64) cc=aarch64-linux-gnu-gcc ext=so ;;
 	windows/amd64) cc=x86_64-w64-mingw32-gcc ext=dll ;;
-	windows/arm64) cc=aarch64-w64-mingw32-clang ext=dll ;;
+	windows/arm64) cc=$windows_arm64_cc ext=dll ;;
 	darwin/arm64) cc="clang -arch arm64" ext=dylib ;;
 	darwin/amd64) cc="clang -arch x86_64" ext=dylib ;;
 	*)
