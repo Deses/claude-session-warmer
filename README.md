@@ -46,8 +46,8 @@ The page reuses the management key the Management Center remembers. If you logge
 
 Requires CLIProxyAPI v8 with plugins enabled.
 
-1. Download `claude-session-warmer-v<version>.so` from the releases page.
-2. Copy it to `plugins/linux/amd64/` in the CLIProxyAPI working directory.
+1. Download `claude-session-warmer_<version>_<os>_<arch>.zip` for your platform from the releases page. Builds exist for Linux, macOS and Windows, each on amd64 and arm64.
+2. Unzip the library (`.so`, `.dylib` or `.dll`) into `plugins/<os>/<arch>/` in the CLIProxyAPI working directory, for example `plugins/linux/amd64/`.
 3. Enable it in `config.yaml`:
 
    ```yaml
@@ -60,8 +60,6 @@ Requires CLIProxyAPI v8 with plugins enabled.
    ```
 
 4. Restart CLIProxyAPI.
-
-Only linux/amd64 builds are provided for now.
 
 ## Configuration
 

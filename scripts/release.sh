@@ -16,11 +16,18 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 	echo "VERSION must be a dotted numeric version such as 0.1.0, got '$version'" >&2
 	exit 1
 fi
-targets=${TARGETS:-linux/amd64 linux/arm64 windows/amd64}
+targets=${TARGETS:-linux/amd64 linux/arm64 windows/amd64 windows/arm64}
 
 if [[ "$(uname -s)" == Linux ]] && ! { command -v aarch64-linux-gnu-gcc && command -v x86_64-w64-mingw32-gcc && command -v zip; } >/dev/null; then
 	apt-get update -qq
-	apt-get install -y -qq gcc-aarch64-linux-gnu gcc-mingw-w64-x86-64 zip >/dev/null
+	apt-get install -y -qq gcc-aarch64-linux-gnu gcc-mingw-w64-x86-64 xz-utils zip >/dev/null
+fi
+
+# Debian has no MinGW cross compiler for windows/arm64, so that target uses llvm-mingw.
+llvm_mingw=llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64
+if [[ " $targets " == *" windows/arm64 "* ]] && ! command -v aarch64-w64-mingw32-clang >/dev/null; then
+	curl -fsSL "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/$llvm_mingw.tar.xz" | tar -xJ -C /opt
+	export PATH="/opt/$llvm_mingw/bin:$PATH"
 fi
 
 # go build stamps the commit into each library so a store reviewer can match it to
@@ -37,6 +44,7 @@ for target in $targets; do
 	linux/amd64) cc=gcc ext=so ;;
 	linux/arm64) cc=aarch64-linux-gnu-gcc ext=so ;;
 	windows/amd64) cc=x86_64-w64-mingw32-gcc ext=dll ;;
+	windows/arm64) cc=aarch64-w64-mingw32-clang ext=dll ;;
 	darwin/arm64) cc="clang -arch arm64" ext=dylib ;;
 	darwin/amd64) cc="clang -arch x86_64" ext=dylib ;;
 	*)

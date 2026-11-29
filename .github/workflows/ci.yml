@@ -114,6 +114,9 @@ jobs:
           - os: windows-latest
             target: windows_amd64
             cpa-asset: windows_amd64.zip
+          - os: windows-11-arm
+            target: windows_arm64
+            cpa-asset: windows_aarch64.zip
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -165,7 +168,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           cd dist
-          for target in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64 windows_amd64; do
+          for target in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64 windows_amd64 windows_arm64; do
             zip="claude-session-warmer_${VERSION}_${target}.zip"
             test -f "$zip"
             # Store reviewers match each library to the release tag by its stamped commit.
@@ -176,7 +179,7 @@ jobs:
             grep -qx $'\tbuild\tvcs.modified=false' <<<"$info" || { echo "$zip was built from a modified tree" >&2; echo "$info" >&2; exit 1; }
           done
           rm -rf check
-          test "$(ls *.zip | wc -l)" -eq 5
+          test "$(ls *.zip | wc -l)" -eq 6
           sha256sum -- *.zip >checksums.txt
           cat checksums.txt
       - uses: actions/upload-artifact@v7
