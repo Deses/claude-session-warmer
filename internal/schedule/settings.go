@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	DefaultModel        = "claude-haiku-4-5-20251001"
+	DefaultModel        = "claude-haiku-5-5"
 	DefaultPrompt       = "hi"
 	DefaultStart        = "09:00"
 	DefaultSessions     = 4

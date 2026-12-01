@@ -68,7 +68,7 @@ Everything can be set from the status page. The same settings in `config.yaml`:
 ```yaml
 claude-session-warmer:
   enabled: true
-  model: claude-haiku-4-5-20251001   # model used for pings
+  model: claude-haiku-5-5            # model used for pings
   prompt: hi                         # message sent with each ping
   timezone: Europe/Madrid            # time zone for start times; blank: the host's
   defaults:                          # every account, including ones added later
