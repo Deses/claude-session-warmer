@@ -14,8 +14,9 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
-// pingMaxTokens keeps the reply tiny. A ping only needs to reach Anthropic to start the window.
-const pingMaxTokens = 1
+// pingMaxTokens leaves room for a normal short reply. One-token pings got a 200 without starting
+// the window from 2026-12-21 on.
+const pingMaxTokens = 1024
 
 type claudeMessage struct {
 	Role    string `json:"role"`

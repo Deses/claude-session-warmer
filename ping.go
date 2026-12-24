@@ -37,7 +37,6 @@ func (w *warmer) ping(account pluginapi.HostAuthFileEntry, settings schedule.Set
 		state.RetryAt = time.Time{}
 		w.observeLocked(account.ID, at, limits)
 	}
-	window, _ := state.History.Last()
 	w.mu.Unlock()
 
 	fields := map[string]any{"account": accountName(account), "reason": string(reason)}
@@ -46,8 +45,12 @@ func (w *warmer) ping(account pluginapi.HostAuthFileEntry, settings schedule.Set
 		hostLog("warn", "Claude session warmer ping failed", fields)
 		return
 	}
-	fields["window_end"] = window.End.Format(time.RFC3339)
-	hostLog("info", "Claude session warmer ping sent", fields)
+	// The host prints only a fixed set of fields, so the reset goes in the message.
+	reset := "not reported"
+	if !limits.FiveHourReset.IsZero() {
+		reset = limits.FiveHourReset.In(settings.Location()).Format(time.RFC3339)
+	}
+	hostLog("info", "Claude session warmer ping sent, five-hour reset: "+reset, fields)
 }
 
 // handleUsage watches completed requests. A successful Claude request is what

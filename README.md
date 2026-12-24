@@ -84,7 +84,7 @@ claude-session-warmer:
       enabled: false
 ```
 
-A field missing from an account's block uses the default. Pings ask for a single output token and declare no tools.
+A field missing from an account's block uses the default. Pings ask for a normal short reply and declare no tools. Each one logs the five-hour reset Anthropic reported.
 
 ## Details
 
